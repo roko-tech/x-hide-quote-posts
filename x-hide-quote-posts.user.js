@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         X: Hide Quote Posts
 // @namespace    https://github.com/roko-tech
-// @version      1.10.0
+// @version      1.10.1
 // @description  Hides cross-author quote posts in For You, the "Who to follow" block in the Home feed, and optionally posts you already scrolled past.
 // @author       roko-tech
 // @license      MIT
-// @homepageURL  https://github.com/roko-tech/x-hide-quote-posts
-// @supportURL   https://github.com/roko-tech/x-hide-quote-posts/issues
-// @updateURL    https://raw.githubusercontent.com/roko-tech/x-hide-quote-posts/main/x-hide-quote-posts.user.js
-// @downloadURL  https://raw.githubusercontent.com/roko-tech/x-hide-quote-posts/main/x-hide-quote-posts.user.js
+// @homepageURL  https://github.com/roko-tech/x-userscripts/tree/main/x-hide-quote-posts
+// @supportURL   https://github.com/roko-tech/x-userscripts/issues
+// @updateURL    https://raw.githubusercontent.com/roko-tech/x-userscripts/main/x-hide-quote-posts/x-hide-quote-posts.user.js
+// @downloadURL  https://raw.githubusercontent.com/roko-tech/x-userscripts/main/x-hide-quote-posts/x-hide-quote-posts.user.js
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @run-at       document-start

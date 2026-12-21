@@ -2,6 +2,10 @@
 
 All notable changes to X: Hide Quote Posts are documented here.
 
+## 1.10.1 — 2026-12-21
+
+- Moved to [roko-tech/x-userscripts](https://github.com/roko-tech/x-userscripts), with the other X scripts. Installed copies now check that repository for updates. No change in behavior.
+
 ## 1.10.0 — 2026-12-21
 
 - Works again after X's redesign, which removed the page markup the script relied on. Quote posts in For You collapse again, the two icons are back next to the For you / Following tabs, and posts you scrolled past are hidden again.
