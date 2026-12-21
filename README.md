@@ -6,7 +6,7 @@ Hide posts that quote someone else in X/Twitter's **For You** feed, plus the "Wh
 
 [![Install userscript](https://img.shields.io/badge/Install-userscript-2f81f7?style=for-the-badge&logo=tampermonkey&logoColor=white)](https://raw.githubusercontent.com/roko-tech/x-hide-quote-posts/main/x-hide-quote-posts.user.js)
 
-[![Version](https://img.shields.io/badge/version-1.9.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.10.0-8b5cf6)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Test](https://github.com/roko-tech/x-hide-quote-posts/actions/workflows/test.yml/badge.svg)](https://github.com/roko-tech/x-hide-quote-posts/actions/workflows/test.yml)
 
@@ -17,7 +17,7 @@ Hide posts that quote someone else in X/Twitter's **For You** feed, plus the "Wh
 - Collapses quote posts of other people's posts in **For You** to a slim "Quote post hidden" line.
 - Keeps original posts, reposts, self-quotes, and direct video-link embeds visible.
 - Leaves **Following**, profiles, search, and post pages untouched.
-- Removes the "Who to follow" block from the Home feed, on both tabs. The sidebar box stays.
+- Removes the "Who to follow" block from the Home feed, on both tabs, in X's earlier layout. The sidebar box stays.
 - Optionally hides posts you already scrolled past, from your next visit on.
 - Adds toggle icons next to the **For you** / **Following** tabs that apply to every open X tab.
 - Makes **J** / **K** and **Tab** skip everything that's hidden.
@@ -39,9 +39,9 @@ Open [x.com/home](https://x.com/home). Two icons in the timeline header, next to
 | Quote marks | Quote posts of other people's posts | **For you** | On |
 | Eye | Posts you already scrolled past | **For you** and **Following** | Off |
 
-Your choices are remembered across reloads, and other open X tabs switch with them. The "Who to follow" block is always removed from the Home feed.
+Your choices are remembered across reloads, and other open X tabs switch with them. In X's earlier layout, the "Who to follow" block is always removed from the Home feed.
 
-**J** / **K** skip everything that's hidden: when X lands on a hidden post, the script repeats the same key so X moves on to the next visible one. **Tab** and **Shift+Tab** skip them too. Going up past the removed "Who to follow" block, X itself needs one extra **K** press, with or without the script.
+**J** / **K** skip everything that's hidden: while you press them, hidden posts are taken out of the stops X moves between, so one press reaches the next visible post. **Tab** and **Shift+Tab** skip them too.
 
 ## Hiding posts you've seen
 
@@ -56,13 +56,13 @@ Seen posts are remembered for 7 days, up to the 5,000 most recent. A collapsed q
 A post is hidden when it embeds a quote card or status link from a **different** author. Only the directly quoted post counts: if that post quotes someone else in turn, the inner quote is ignored. These stay visible:
 
 - **Self-quotes**, where the quoted post has the same author.
-- **Direct video embeds**, where an explicit `/video/` link or X's `/i/status/…` link sits inside the video player without a quote card. Once recognized, the post stays visible while X swaps the player DOM on hover.
+- **Direct video embeds**, where the video player links to the post the video came from, without a quote card. Once recognized, the post stays visible even if X later changes the player's markup.
 
 Hidden posts keep a fixed 20 px height, and the script never changes the scroll position, so scrolling stays stable in both directions.
 
 ## How "Who to follow" is found
 
-X shows the block as separate feed rows: a heading row, then one row per suggested account. The script collapses every Home feed row that holds an account card, plus the row just before the first one, so it works in any interface language. Only the timeline column is affected.
+In X's earlier layout, X showed the block as separate feed rows: a heading row, then one row per suggested account. The script collapses every Home feed row that holds an account card, plus the row just before the first one, so it works in any interface language. Only the timeline column is affected.
 
 ## Privacy
 
@@ -77,6 +77,7 @@ The script runs entirely in the page. It makes no network requests and uses no u
 ## Limitations
 
 - It relies on X's page structure, which X changes without notice. If posts stop being hidden, check for an update or [open an issue](https://github.com/roko-tech/x-hide-quote-posts/issues).
+- The "Who to follow" removal isn't ported to X's redesigned layout: it matches nothing there, and the new Home feed showed no such block during testing.
 - The placeholder text is English only.
 - Quotes of deleted or unavailable posts stay visible, because they show no quoted author to compare.
 - Tested with Violentmonkey in Chrome. Other managers that support `@grant none` scripts should work but are untested.

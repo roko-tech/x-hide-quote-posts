@@ -15,14 +15,15 @@ const {
     parseSeenPosts,
     timelinePostIds,
     WHO_TO_FOLLOW_ROW_SELECTOR,
-    SEEN_ROW_SELECTOR
+    SEEN_ROW_SELECTOR,
+    COLLAPSED_SELECTOR
 } = require('./x-hide-quote-posts.user.js');
 
 const userscriptSource = readFileSync(require.resolve('./x-hide-quote-posts.user.js'), 'utf8');
 
 function parsePost(html) {
     const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
-    return document.querySelector('article[data-testid="tweet"]');
+    return document.querySelector('[role="article"]');
 }
 
 function fixture(name) {
@@ -121,12 +122,12 @@ test('leaves account rows outside the timeline column alone', () => {
     assert.equal(document.querySelectorAll(WHO_TO_FOLLOW_ROW_SELECTOR).length, 0);
 });
 
-test('collapses "Who to follow" and seen rows only on the Home feed, keeping them focusable for J/K', () => {
+test('collapses "Who to follow" and seen rows only on the Home feed, to 1px so X\'s feed closes the gap', () => {
     assert.match(
         userscriptSource,
         /COLLAPSED_ROW_SELECTOR = `html\.\$\{HOME_FEED_CLASS\} \$\{WHO_TO_FOLLOW_ROW_SELECTOR\}, html\.\$\{SEEN_ACTIVE_CLASS\} \$\{SEEN_ROW_SELECTOR\}`/
     );
-    assert.match(userscriptSource, /\$\{COLLAPSED_ROW_SELECTOR\} \{\s*height: 0 !important;\s*overflow: hidden !important;/);
+    assert.match(userscriptSource, /\$\{COLLAPSED_ROW_SELECTOR\} \{\s*height: 1px !important;\s*overflow: hidden !important;/);
     assert.doesNotMatch(userscriptSource, /ROW_SELECTOR\} \{\s*display: none/);
     assert.match(userscriptSource, /const onHomeFeed = location\.pathname === '\/home';/);
     assert.match(userscriptSource, /seenActive = seenEnabled && onHomeFeed;/);
@@ -134,14 +135,35 @@ test('collapses "Who to follow" and seen rows only on the Home feed, keeping the
 
 test('matches timeline rows holding a post seen on an earlier visit', () => {
     const { document } = parseHTML('<!doctype html><html><body>'
-        + '<div data-testid="primaryColumn">'
-        + '<div data-testid="cellInnerDiv" id="seen"><article data-testid="tweet" data-x-hide-quote-posts-seen></article></div>'
-        + '<div data-testid="cellInnerDiv" id="new"><article data-testid="tweet"></article></div>'
-        + '</div>'
-        + '<div data-testid="sidebarColumn"><div data-testid="cellInnerDiv"><article data-x-hide-quote-posts-seen></article></div></div>'
+        + '<main><section><ul>'
+        + '<li id="seen"><div role="article" data-x-hide-quote-posts-seen></div></li>'
+        + '<li id="new"><div role="article"></div></li>'
+        + '</ul></section></main>'
+        + '<aside><ul><li><div role="article" data-x-hide-quote-posts-seen></div></li></ul></aside>'
         + '</body></html>');
 
     assert.deepEqual([...document.querySelectorAll(SEEN_ROW_SELECTOR)].map((row) => row.id), ['seen']);
+});
+
+test('takes only collapsed posts and rows out of X\'s J/K stops, and only while they are collapsed', () => {
+    const feed = '<main><section><ul>'
+        + '<li><div id="quote" role="article" data-href="/alice/status/1" data-x-hide-quote-posts-hidden data-navigation-stop>'
+        + '<div id="quote-card" data-slot="embedded-tweet-frame" data-navigation-stop></div></div></li>'
+        + '<li><div id="seen" role="article" data-href="/alice/status/2" data-x-hide-quote-posts-seen data-navigation-stop></div></li>'
+        + '<li><div id="shown" role="article" data-href="/alice/status/3" data-navigation-stop>'
+        + '<div data-slot="embedded-tweet-frame" data-navigation-stop></div></div></li>'
+        + '</ul></section></main>';
+    const stopsIn = (htmlClass) => {
+        const { document } = parseHTML(`<!doctype html><html class="${htmlClass}"><body>${feed}</body></html>`);
+        return [...document.querySelectorAll(
+            `${COLLAPSED_SELECTOR}[data-navigation-stop], ${COLLAPSED_SELECTOR} [data-navigation-stop]`
+        )].map((stop) => stop.id);
+    };
+
+    assert.deepEqual(stopsIn('x-hide-quote-posts-active x-hide-quote-posts-seen-active'), ['quote', 'quote-card', 'seen']);
+    assert.deepEqual(stopsIn('x-hide-quote-posts-seen-active'), ['seen']);
+    assert.deepEqual(stopsIn(''), []);
+    assert.match(userscriptSource, /setTimeout\(\(\) => \{\s*for \(const stop of stops\) stop\.setAttribute\(NAV_STOP_ATTR, ''\);/);
 });
 
 test('keeps seen posts for 7 days and at most 5000, newest first', () => {
@@ -169,7 +191,7 @@ test('treats a missing or corrupt seen-post list as empty', () => {
 test('lists the posts a timeline response shows, counting a repost as the post it shows', () => {
     const response = JSON.parse(readFileSync(path.join(__dirname, 'fixtures', 'home-timeline-page.json'), 'utf8'));
 
-    assert.deepEqual(timelinePostIds(response), ['3001', '3002', '3003', '3005']);
+    assert.deepEqual(timelinePostIds(response), ['3001', '3002', '3003', '3005', '3006']);
     assert.deepEqual(timelinePostIds({}), []);
 });
 
@@ -180,6 +202,7 @@ test('hides a post X sends again only if you already scrolled past it in this vi
     );
     assert.match(userscriptSource, /seenBeforeLoad\.has\(classification\.postId\)\s*\|\| repeatedPosts\.has\(classification\.postId\)/);
     assert.match(userscriptSource, /\/\\\/\(\?:HomeTimeline\|HomeLatestTimeline\)\\b\//);
+    assert.match(userscriptSource, /responsePromise\.then\(\(response\) => response\.clone\(\)\.json\(\)\)/);
 });
 
 test('only records posts once they are fully above the screen, and only when the option is on', () => {

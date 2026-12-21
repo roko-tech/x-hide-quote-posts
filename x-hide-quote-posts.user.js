@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X: Hide Quote Posts
 // @namespace    https://github.com/roko-tech
-// @version      1.9.0
+// @version      1.10.0
 // @description  Hides cross-author quote posts in For You, the "Who to follow" block in the Home feed, and optionally posts you already scrolled past.
 // @author       roko-tech
 // @license      MIT
@@ -18,13 +18,13 @@
 (function () {
     'use strict';
 
-    const POST_SELECTOR = 'article[data-testid="tweet"]';
+    // X names the post an element shows in its data-href; for a repost, that is the reposted post.
+    const POST_SELECTOR = '[role="article"][data-href*="/status/"]';
     const STATUS_LINK_SELECTOR = 'a[href*="/status/"]';
-    // A quote inside the quoted post gets its own nested card; only the directly quoted post counts.
-    const QUOTE_CARD_SELECTOR = 'div[role="link"][tabindex="0"]:not([data-testid="nestedQuotePreview"])';
-    const AVATAR_SELECTOR = '[data-testid^="UserAvatar-Container-"]';
-    const VIDEO_SELECTOR = '[data-testid="videoComponent"], [data-testid="videoPlayer"], video[aria-label="Embedded video"], button[aria-label^="Play Video"], a[href*="/video/"]';
-    const AVATAR_PREFIX = 'UserAvatar-Container-';
+    // A quote inside the quoted post gets a smaller preview without this slot; only the directly quoted post counts.
+    const QUOTE_CARD_SELECTOR = '[data-slot="embedded-tweet-frame"]';
+    // A post showing another post's video links to that post from inside the video player.
+    const VIDEO_SELECTOR = '[role="group"]:has(video), a[href*="/video/"]';
     // The feed shows "Who to follow" as separate timeline rows: a heading row, then one row per suggested account.
     const WHO_TO_FOLLOW_ROW_SELECTOR = '[data-testid="primaryColumn"] [data-testid="cellInnerDiv"]'
         + ':is(:has([data-testid="UserCell"]), :has(+ [data-testid="cellInnerDiv"] [data-testid="UserCell"]))';
@@ -32,12 +32,15 @@
     // with an attribute X never touches.
     const HIDDEN_ATTR = 'data-x-hide-quote-posts-hidden';
     const SEEN_ATTR = 'data-x-hide-quote-posts-seen';
-    const SEEN_ROW_SELECTOR = `[data-testid="primaryColumn"] [data-testid="cellInnerDiv"]:has([${SEEN_ATTR}])`;
+    const SEEN_ROW_SELECTOR = `main li:has(> [${SEEN_ATTR}])`;
     const FILTER_ACTIVE_CLASS = 'x-hide-quote-posts-active';
     const HOME_FEED_CLASS = 'x-hide-quote-posts-home';
     const SEEN_ACTIVE_CLASS = 'x-hide-quote-posts-seen-active';
-    // Rows collapsed to zero height rather than display: none, so X's J/K can still focus them and the script can skip them.
+    // Rows collapse to 1px rather than display: none: X's feed ignores a row that measures 0px and keeps its
+    // full-height gap.
     const COLLAPSED_ROW_SELECTOR = `html.${HOME_FEED_CLASS} ${WHO_TO_FOLLOW_ROW_SELECTOR}, html.${SEEN_ACTIVE_CLASS} ${SEEN_ROW_SELECTOR}`;
+    const COLLAPSED_SELECTOR = `:is(html.${FILTER_ACTIVE_CLASS} ${POST_SELECTOR}[${HIDDEN_ATTR}], ${COLLAPSED_ROW_SELECTOR})`;
+    const NAV_STOP_ATTR = 'data-navigation-stop';
     const BUTTON_CLASS = 'x-hide-quote-posts-button';
     const TOGGLE_ID = 'x-hide-quote-posts-toggle';
     const SEEN_TOGGLE_ID = 'x-hide-quote-posts-seen-toggle';
@@ -46,8 +49,7 @@
     const SEEN_POSTS_KEY = 'x-hide-quote-posts-seen';
     const SEEN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
     const SEEN_MAX_POSTS = 5000;
-    const J_CHAR_CODE = 106;
-    const K_CHAR_CODE = 107;
+    const NAV_KEYS = ['j', 'k'];
 
     function statusIdFromHref(href) {
         return href?.match(/\/status\/(\d+)(?:[/?#]|$)/)?.[1] ?? null;
@@ -58,13 +60,6 @@
         return author === 'web' && href.includes('/i/web/status/') ? null : author;
     }
 
-    function authorFromAvatar(avatar) {
-        const testId = avatar?.getAttribute('data-testid');
-        return testId?.startsWith(AVATAR_PREFIX)
-            ? testId.slice(AVATAR_PREFIX.length).toLowerCase()
-            : null;
-    }
-
     function isForYouSelection(pathname, selectedTabIndex) {
         return pathname === '/home' && selectedTabIndex === 0;
     }
@@ -72,15 +67,14 @@
     // Returns { postId, kind }, where kind is one of:
     // 'pending' (X has not rendered enough yet), 'original', 'self-quote', 'quote', 'video-embed'.
     function classifyPost(post) {
-        const timestampLink = post.querySelector('time')?.closest(STATUS_LINK_SELECTOR);
-        const postId = statusIdFromHref(timestampLink?.getAttribute('href'));
+        const postHref = post.getAttribute('data-href');
+        const postId = statusIdFromHref(postHref);
         if (!postId) return { postId, kind: 'pending' };
 
-        const postAuthor = authorFromStatusHref(timestampLink.getAttribute('href'))
-            ?? authorFromAvatar(post.querySelector(`[data-testid="Tweet-User-Avatar"] ${AVATAR_SELECTOR}`));
+        const postAuthor = authorFromStatusHref(postHref);
 
         const quotedAuthors = Array.from(post.querySelectorAll(QUOTE_CARD_SELECTOR))
-            .map((card) => authorFromAvatar(card.querySelector(AVATAR_SELECTOR)))
+            .map((card) => authorFromStatusHref(card.getAttribute('data-href')))
             .filter(Boolean);
 
         if (quotedAuthors.length > 0) {
@@ -107,7 +101,7 @@
         return { postId, kind: linkedPosts.length > 0 ? 'self-quote' : 'original' };
     }
 
-    // Hovering a video embed swaps its player DOM, after which it looks like a quote,
+    // X's earlier layout swapped a video embed's player DOM on hover, after which it looked like a quote,
     // so embeds are remembered by post ID once recognized.
     function shouldHidePost({ postId, kind }, videoEmbedPostIds) {
         if (kind === 'video-embed') videoEmbedPostIds.add(postId);
@@ -127,8 +121,8 @@
         const postIds = [];
         const visit = (value) => {
             if (!value || typeof value !== 'object') return;
-            if (value.rest_id && value.legacy && 'full_text' in value.legacy) {
-                const reposted = value.legacy.retweeted_status_result?.result;
+            if (value.rest_id && value.details && 'full_text' in value.details) {
+                const reposted = value.legacy?.retweeted_status_results?.result;
                 postIds.push((reposted?.tweet ?? reposted)?.rest_id ?? value.rest_id);
                 return;
             }
@@ -159,7 +153,8 @@
             parseSeenPosts,
             timelinePostIds,
             WHO_TO_FOLLOW_ROW_SELECTOR,
-            SEEN_ROW_SELECTOR
+            SEEN_ROW_SELECTOR,
+            COLLAPSED_SELECTOR
         };
     }
     if (typeof document === 'undefined') return;
@@ -179,6 +174,7 @@
             max-height: 20px !important;
             min-height: 20px !important;
             overflow: hidden !important;
+            padding-block: 0 !important;
             pointer-events: none;
             position: relative;
         }
@@ -197,7 +193,7 @@
             position: absolute;
         }
         ${COLLAPSED_ROW_SELECTOR} {
-            height: 0 !important;
+            height: 1px !important;
             overflow: hidden !important;
         }
         .${BUTTON_CLASS} {
@@ -265,9 +261,9 @@
 
     // They sit in the timeline header, between the For you / Following tabs and X's own buttons.
     function ensureToggleButtons() {
-        const tabsWrapper = document.querySelector('main [role="tablist"]')?.closest('nav')?.parentElement;
-        if (!tabsWrapper) return;
-        if (tabsWrapper.nextElementSibling !== toggleButton) tabsWrapper.after(toggleButton);
+        const tabList = document.querySelector('main [role="tablist"]');
+        if (!tabList) return;
+        if (tabList.nextElementSibling !== toggleButton) tabList.after(toggleButton);
         if (toggleButton.nextElementSibling !== seenButton) toggleButton.after(seenButton);
     }
 
@@ -316,14 +312,24 @@
     ensureToggleButtons();
     updateFilterContext();
 
-    // X moves between posts on the j/k keypress and tracks the current post itself,
-    // so when it lands on a hidden post or row, repeat the same keypress instead of moving focus.
-    let navCharCode = 0;
-    document.addEventListener('keydown', (event) => {
-        navCharCode = 0;
+    // Listening on window in the capture phase runs this before X's own handler moves focus.
+    window.addEventListener('keydown', (event) => {
+        if (NAV_KEYS.includes(event.key)) {
+            // X's J/K focus the next or previous element X marks as a navigation stop, even one inside a collapsed
+            // post or row, which can't take focus and leaves J/K stuck. So collapsed posts and rows stop being
+            // navigation stops only while this key press moves focus.
+            const stops = Array.from(document.querySelectorAll(
+                `${COLLAPSED_SELECTOR}[${NAV_STOP_ATTR}], ${COLLAPSED_SELECTOR} [${NAV_STOP_ATTR}]`
+            )).filter((stop) => !stop.contains(document.activeElement));
+            for (const stop of stops) stop.removeAttribute(NAV_STOP_ATTR);
+            setTimeout(() => {
+                for (const stop of stops) stop.setAttribute(NAV_STOP_ATTR, '');
+            });
+            return;
+        }
         if (event.key !== 'Tab') return;
 
-        // Tab would stop on collapsed posts and rows, but X's J/K refuse to move onto anything unfocusable,
+        // Tab would stop on collapsed posts and rows, but X's J/K get stuck on anything that can't take focus,
         // so they leave the tab order only while this Tab press moves focus. A collapsed post's only
         // focusable element is the post itself; a row holds links and buttons, so the whole row goes inert.
         const collapsedPosts = filterActive ? document.querySelectorAll(`${POST_SELECTOR}[${HIDDEN_ATTR}]`) : [];
@@ -336,30 +342,6 @@
             for (const row of collapsedRows) row.inert = false;
         });
     }, true);
-    document.addEventListener('keypress', (event) => {
-        navCharCode = event.charCode === J_CHAR_CODE || event.charCode === K_CHAR_CODE ? event.charCode : 0;
-    }, true);
-    document.addEventListener('focusin', (event) => {
-        const target = event.target;
-        const collapsed = (filterActive && target.matches(`${POST_SELECTOR}[${HIDDEN_ATTR}]`))
-            || target.closest(COLLAPSED_ROW_SELECTOR);
-        if (!navCharCode || !collapsed) return;
-
-        const charCode = navCharCode;
-        // X also counts a few unfocusable rows as stops, so press again while focus has not moved.
-        setTimeout(() => {
-            for (let tries = 0; tries < 3 && document.activeElement === target; tries++) {
-                target.dispatchEvent(new KeyboardEvent('keypress', {
-                    key: String.fromCharCode(charCode),
-                    charCode,
-                    keyCode: charCode,
-                    which: charCode,
-                    bubbles: true,
-                    cancelable: true
-                }));
-            }
-        });
-    });
 
     const newlySeenPosts = {};
     let seenSaveQueued = false;
@@ -381,13 +363,7 @@
     const deliveredPosts = new Set();
     const repeatedPosts = new Set();
 
-    function onTimelineLoad() {
-        let response;
-        try {
-            response = JSON.parse(this.responseText);
-        } catch {
-            return;
-        }
+    function onTimelineLoad(response) {
         let foundRepeat = false;
         for (const postId of new Set(timelinePostIds(response))) {
             if (deliveredPosts.has(postId) && Object.hasOwn(newlySeenPosts, postId) && !repeatedPosts.has(postId)) {
@@ -400,16 +376,15 @@
         if (foundRepeat) for (const post of document.querySelectorAll(POST_SELECTOR)) queuePost(post);
     }
 
-    const xhrPrototype = XMLHttpRequest.prototype;
-    const originalXhrOpen = xhrPrototype.open;
-    const originalXhrSend = xhrPrototype.send;
-    xhrPrototype.open = function (method, url) {
-        this.xHideQuotePostsTimeline = /\/(?:HomeTimeline|HomeLatestTimeline)\b/.test(String(url));
-        return originalXhrOpen.apply(this, arguments);
-    };
-    xhrPrototype.send = function () {
-        if (this.xHideQuotePostsTimeline) this.addEventListener('load', onTimelineLoad);
-        return originalXhrSend.apply(this, arguments);
+    // X reads its timeline through fetch; the copy read here leaves X's own response untouched.
+    const originalFetch = window.fetch;
+    window.fetch = function (input) {
+        const responsePromise = originalFetch.apply(this, arguments);
+        const url = input instanceof Request ? input.url : String(input);
+        if (/\/(?:HomeTimeline|HomeLatestTimeline)\b/.test(url)) {
+            responsePromise.then((response) => response.clone().json()).then(onTimelineLoad).catch(() => {});
+        }
+        return responsePromise;
     };
 
     // A post counts as seen once all of it has scrolled up past the top of the screen.
@@ -420,7 +395,7 @@
             seenObserver.unobserve(post);
             const { postId } = classifyPost(post);
             const shownAsPlaceholder = filterActive && post.hasAttribute(HIDDEN_ATTR);
-            if (!seenActive || !postId || shownAsPlaceholder || !post.closest('[data-testid="primaryColumn"]')) continue;
+            if (!seenActive || !postId || shownAsPlaceholder || !post.closest('main')) continue;
 
             newlySeenPosts[postId] = Date.now();
             if (seenSaveQueued) continue;
@@ -480,6 +455,6 @@
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['href', 'data-testid', 'aria-selected']
+        attributeFilter: ['href', 'data-href', 'aria-selected']
     });
 })();

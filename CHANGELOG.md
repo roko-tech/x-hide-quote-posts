@@ -2,6 +2,14 @@
 
 All notable changes to X: Hide Quote Posts are documented here.
 
+## 1.10.0 — 2026-12-21
+
+- Works again after X's redesign, which removed the page markup the script relied on. Quote posts in For You collapse again, the two icons are back next to the For you / Following tabs, and posts you scrolled past are hidden again.
+- J / K now move past hidden quote posts and seen posts in a single press, in both directions. On the redesigned site, X would otherwise get stuck on a hidden post.
+- Repeated posts are spotted again: X now loads the timeline with `fetch` and a new data format.
+- The "Who to follow" removal is not ported: its detection matches nothing on the redesigned site, and X's new Home feed showed no such block while this release was tested.
+- Only X's redesigned layout is supported. 1.9.0 still covers the earlier layout.
+
 ## 1.9.0 — 2026-11-05
 
 - With the eye icon on, a post X sends again after you already scrolled past it is hidden right away at its new spot, instead of showing a second time in the same visit. X does this by re-sending the same post in a later page of the For You feed.
